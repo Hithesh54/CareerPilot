@@ -1,0 +1,11 @@
+.env*
+data/
+logs/
+.venv/
+__pycache__/
+node_modules/
+.next/
+playwright/.auth/
+browser_profiles/
+.pytest_cache/
+.DS_Store

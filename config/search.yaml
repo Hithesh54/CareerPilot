@@ -1,0 +1,42 @@
+# Matching ignores case and respects word boundaries. A trailing * matches any ending.
+target:
+  season: summer
+  year: 2027
+
+# At least one must appear in the title, or the board must label the job an internship.
+internship_terms: [intern, interns, internship, internships, co-op, coop]
+
+# Checked against title, department and team.
+role_families:
+  security_engineering:
+    [security engineer*, security software, application security, product security, appsec,
+     offensive security, penetration test*, red team, detection engineer*, security research*,
+     vulnerability, cryptograph*, infosec, information security, cybersecurity, cyber security, security]
+  soc: [soc, security operations, incident response, threat*, security analyst, blue team, forensic*]
+  grc: [grc, governance, compliance, security audit, it audit, privacy, trust and safety]
+  cloud_security: [cloud security, infrastructure security, identity and access, iam, zero trust]
+  technology_risk: [technology risk, tech risk, it risk, cyber risk, third-party risk, risk analyst]
+
+# Internships whose title is generic are kept, with a review flag, when the
+# description contains one of these.
+description_phrases:
+  [security engineering, security operations, application security, cloud security, incident response,
+   penetration testing, threat detection, threat intelligence, vulnerability management, cybersecurity]
+
+locations:
+  # These rank higher. Nothing is discarded for its location.
+  # Portland names its state so that Portland, Maine does not match.
+  preferred: [seattle, bellevue, redmond, bothell, issaquah, "portland, or", "portland, oregon"]
+  remote: [remote, distributed]
+
+# Public internship lists covering many employers. Matches go to a separate
+# discovered queue and never into jobs until you approve them.
+internship_lists:
+  - name: simplify
+    url: https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/.github/scripts/listings.json
+    enabled: true
+  - name: vanshb03
+    url: https://raw.githubusercontent.com/vanshb03/Summer2027-Internships/dev/.github/scripts/listings.json
+    # This list gives only a season, so its year is stated here.
+    year: 2027
+    enabled: true

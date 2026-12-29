@@ -1,0 +1,39 @@
+# source: greenhouse, lever or ashby. board_id: the identifier in the board URL.
+# Confirm board_id from the employer's official careers page before enabling.
+companies:
+  - name: Cloudflare   # confirmed 2026-12-29 at cloudflare.com/careers/jobs
+    source: greenhouse
+    board_id: cloudflare
+    enabled: true
+  - name: Palantir     # confirmed 2026-12-29 at palantir.com/careers
+    source: lever
+    board_id: palantir
+    enabled: true
+  - name: 1Password    # confirmed 2026-12-29 at 1password.com/careers
+    source: ashby
+    board_id: 1password
+    enabled: true
+
+  # Confirmed the same way. Enable after the first three have run cleanly.
+  - name: OpenAI
+    source: ashby
+    board_id: openai
+    enabled: false
+  - name: Vanta
+    source: ashby
+    board_id: vanta
+    enabled: false
+
+  # The feed responds, but the official careers link is not confirmed yet.
+  - name: Databricks
+    source: greenhouse
+    board_id: databricks
+    enabled: false
+  - name: Datadog
+    source: greenhouse
+    board_id: datadog
+    enabled: false
+  - name: Okta
+    source: greenhouse
+    board_id: okta
+    enabled: false
