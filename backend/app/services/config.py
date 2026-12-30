@@ -28,6 +28,13 @@ class InternshipList(Strict):
     enabled: bool = False
 
 
+class Scoring(Strict):
+    draft_at: int = 80
+    review_at: int = 75
+    # Without a target, disclosed pay is not scored.
+    target_monthly_pay: int | None = None
+
+
 class SearchConfig(Strict):
     target: Target
     internship_terms: list[str]
@@ -35,6 +42,7 @@ class SearchConfig(Strict):
     description_phrases: list[str]
     locations: Locations
     internship_lists: list[InternshipList] = []
+    scoring: Scoring = Scoring()
 
 
 class CompanyConfig(Strict):

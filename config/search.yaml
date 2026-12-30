@@ -40,3 +40,10 @@ internship_lists:
     # This list gives only a season, so its year is stated here.
     year: 2027
     enabled: true
+
+# Scores at or above draft_at get a draft. Those from review_at up wait for you.
+scoring:
+  draft_at: 80
+  review_at: 75
+  # Monthly US dollars that would earn full pay points. Leave null to skip pay.
+  target_monthly_pay: null

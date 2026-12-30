@@ -2,11 +2,11 @@
 
 import hashlib
 import sys
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
 
 from app.settings import DATA_DIR
 
@@ -25,6 +25,8 @@ class Source(Strict):
 class Fact(Strict):
     id: str
     kind: Literal["project", "employment", "coursework", "skill", "certification", "education"]
+    title: str = ""
+    dates: str = ""
     text: str
     skills: list[str] = []
     source_id: str
@@ -36,6 +38,16 @@ class Education(Strict):
     enrolled: bool | None = None
     expected_graduation: date | None = None
 
+    @field_validator("expected_graduation", mode="before")
+    @classmethod
+    def month_and_year(cls, value):
+        for pattern in ("%B %Y", "%b %Y", "%m/%Y", "%Y-%m"):
+            try:
+                return datetime.strptime(value, pattern).date()
+            except (TypeError, ValueError):
+                continue
+        return value
+
 
 class Eligibility(Strict):
     """None means unanswered, so related requirements go to review."""
@@ -43,6 +55,7 @@ class Eligibility(Strict):
     us_work_authorized: bool | None = None
     needs_sponsorship: bool | None = None
     us_citizen: bool | None = None
+    us_permanent_resident: bool | None = None
     willing_to_relocate: bool | None = None
 
 
@@ -50,6 +63,7 @@ class Profile(Strict):
     name: str | None = None
     email: str | None = None
     phone: str | None = None
+    location: str | None = None
     links: list[str] = []
     education: Education = Education()
     eligibility: Eligibility = Eligibility()
