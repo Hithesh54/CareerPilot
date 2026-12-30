@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -14,6 +15,8 @@ class Settings(BaseSettings):
     database_url: str
     dry_run: bool = True
     auto_apply: bool = False
+    # "claude" sends the posting and profile facts, without contact details, to Anthropic.
+    letter_writer: Literal["local", "claude"] = "local"
 
 
 settings = Settings()

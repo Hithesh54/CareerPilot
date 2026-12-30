@@ -5,6 +5,10 @@ Run from backend/:
   uv run python -m app.workers.discovered dismiss 12
   uv run python -m app.workers.discovered approve 12
   pbpaste | uv run python -m app.workers.discovered approve 12 --description - --url LINK
+  pbpaste | uv run python -m app.workers.discovered add --employer Acme --title "Security Intern" \
+      --location "Seattle, WA" --url LINK --description -
+
+Use add for a role you found yourself. It is approved straight away.
 
 Approving needs the full description. Supported boards supply it. Otherwise copy
 it from the employer's page. Listings without a target location are hidden
@@ -23,7 +27,9 @@ from sqlalchemy.orm import Session
 from app.connectors.base import FeedError, Posting
 from app.connectors.internship_lists import board_link, fetch_details
 from app.models import Company, DiscoveredJob, Job
+from app.services.config import SearchConfig, load_search
 from app.services.evaluation_queue import queue_evaluation
+from app.services.matching import match
 
 MIN_DESCRIPTION = 200
 
@@ -90,6 +96,30 @@ def approve(
     return job
 
 
+def add(
+    session: Session, search: SearchConfig, employer: str, title: str, location: str, url: str,
+    description: str,
+) -> Job:
+    """Save a role you found yourself as an approved job."""
+    if session.scalars(select(Job).where(Job.job_url == url)).first():
+        raise ValueError("That link is already a job")
+    found = match(
+        Posting(external_id="", title=title, location=location, description=description,
+                job_url=url, apply_url=url, raw={}),
+        search,
+    )
+    if found is None:
+        raise ValueError("That title does not match the internship or season in search.yaml")
+    row = DiscoveredJob(
+        title=title, employer=employer, location=location, url=url, entries={}, status="new",
+        role_families=found.role_families, location_tier=found.location_tier,
+        review_flags=found.review_flags,
+    )
+    session.add(row)
+    session.flush()
+    return approve(session, row, description, url)
+
+
 def show(session: Session, everything: bool) -> None:
     tier = case({"preferred": 0, "remote": 1, "unknown": 2}, value=DiscoveredJob.location_tier, else_=3)
     waiting = [DiscoveredJob.status == "new", DiscoveredJob.closed_at.is_(None)]
@@ -140,13 +170,27 @@ def main() -> None:
     approving.add_argument("id", type=int)
     approving.add_argument("--description", help="text file, or - for piped text")
     approving.add_argument("--url", help="the employer's own link")
+    adding = actions.add_parser("add")
+    for name in ("employer", "title", "location", "url", "description"):
+        adding.add_argument(f"--{name}", required=True)
     args = parser.parse_args()
+    text = None
+    if getattr(args, "description", None):
+        text = sys.stdin.read() if args.description == "-" else Path(args.description).read_text()
 
     from app.db import SessionLocal
 
     with SessionLocal.begin() as session:
         if args.action == "list":
             return show(session, args.all)
+        if args.action == "add":
+            try:
+                job = add(session, load_search(), args.employer, args.title, args.location,
+                          args.url, text)
+            except ValueError as exc:
+                sys.exit(str(exc))
+            print(f"Added as job {job.id}: {job.employer} | {job.title}")
+            return
         row = session.get(DiscoveredJob, args.id)
         if row is None:
             sys.exit(f"No discovered role {args.id}")
@@ -156,9 +200,6 @@ def main() -> None:
             row.status = "dismissed"
             print(f"Dismissed {row.employer} | {row.title}")
             return
-        text = None
-        if args.description:
-            text = sys.stdin.read() if args.description == "-" else Path(args.description).read_text()
         try:
             if not text and (args.url or not row.description):
                 text = asyncio.run(download(args.url or row.url))

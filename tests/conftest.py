@@ -10,9 +10,22 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
 from app.models import Base
+from app.services import claude
+from app.settings import settings
 
 TEST_DB = "careerpilot_test"
 BACKEND = Path(__file__).resolve().parents[1] / "backend"
+
+
+@pytest.fixture(autouse=True)
+def no_claude(monkeypatch):
+    """Tests must never send anything to Claude, whatever .env says."""
+
+    def refuse():
+        raise AssertionError("a test tried to call Claude")
+
+    monkeypatch.setattr(settings, "letter_writer", "local")
+    monkeypatch.setattr(claude, "command", refuse)
 
 
 @pytest.fixture(scope="session")

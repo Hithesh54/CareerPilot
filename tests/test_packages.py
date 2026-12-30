@@ -1,4 +1,5 @@
 import json
+import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -9,10 +10,11 @@ from app.agents.evaluate import ModelView, evaluate, find_evidence
 from app.agents.letter import Letter, Review, check_letter
 from app.agents.second_opinion import Condition, Opinion, combine
 from app.models import Application, Document, Evaluation, Job
-from app.services import documents, llm
+from app.services import claude, documents, llm
 from app.services.config import load_search
 from app.services.eligibility import check_job
 from app.services.profile import Profile
+from app.settings import settings
 from app.workers.process import process
 
 SEARCH = load_search()
@@ -218,7 +220,8 @@ def workspace(tmp_path, monkeypatch, sessions):
 
 
 def verdict(number, ok=True, support="Added TLS and logging"):
-    return {"sentence": number, "kind": "applicant_claim", "support": support, "fully_supported": ok}
+    return {"sentence": number, "kind": "applicant_claim", "support": [support] if support else [], "fully_supported": ok,
+            "describes_job": False, "posting_support": []}
 
 
 def test_review_needs_a_real_quote_for_every_claim(monkeypatch):
@@ -229,6 +232,30 @@ def test_review_needs_a_real_quote_for_every_claim(monkeypatch):
     assert letter.paragraphs[0].sentences[0] not in problems
     assert problems["I know Python."] == problems["I know Java."] == "Unsupported"
     assert problems["I like it."] == "Not reviewed"
+
+
+@pytest.mark.parametrize(
+    ("quotes", "passes"),
+    [(["Monitor alerts in Splunk"], True), ([], False), (["Interns lead threat hunts"], False)],
+)
+def test_statements_about_the_job_need_a_posting_quote(monkeypatch, quotes, passes):
+    letter = make_letter()
+    reply = verdict(1) | {"describes_job": True, "posting_support": quotes}
+    monkeypatch.setattr(llm, "ask", lambda *a, **k: Review(verdicts=[reply]))
+    failed = letters.review_claims(letter, job(), PROFILE)
+    assert (letter.paragraphs[0].sentences[0] not in failed) == passes
+
+
+@pytest.mark.parametrize("phrase", ["Your interns may help.", "My closest work is Vault.", "The role also involves TLS."])
+def test_assuming_phrases_are_blocked(phrase):
+    problems, _ = check_letter(make_letter(f"{GOOD * 14}{phrase}"), job(), PROFILE)
+    assert any("can contribute" in p for p in problems)
+
+
+def test_a_claim_without_a_quote_is_unsupported(monkeypatch):
+    letter = make_letter()
+    monkeypatch.setattr(llm, "ask", lambda *a, **k: Review(verdicts=[verdict(1, support="")]))
+    assert letters.review_claims(letter, job(), PROFILE)[letter.paragraphs[0].sentences[0]] == "Unsupported"
 
 
 def test_quotes_may_join_parts_of_one_fact_only():
@@ -294,3 +321,60 @@ def test_changed_profile_rescores(workspace, sessions, monkeypatch):
     with sessions() as s:
         assert s.scalars(select(Evaluation)).one().profile_version == newer.version
         assert s.scalars(select(Application)).all() == []
+
+
+def cli(monkeypatch, stdout, code=0):
+    calls = []
+
+    def run(args, **options):
+        calls.append((args, options))
+        return SimpleNamespace(stdout=stdout, stderr="", returncode=code)
+
+    monkeypatch.setattr(claude, "command", lambda: "claude")
+    monkeypatch.setattr(subprocess, "run", run)
+    return calls
+
+
+def test_claude_gets_no_tools_and_no_api_key(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "secret")
+    calls = cli(monkeypatch, json.dumps({"is_error": False, "structured_output": {"verdicts": []}}))
+    assert claude.ask(Review, "system", "the prompt") == Review(verdicts=[])
+    args, options = calls[0]
+    assert args[args.index("--tools") + 1] == "" and "--safe-mode" in args
+    assert "ANTHROPIC_API_KEY" not in options["env"]
+    # The prompt goes through stdin, so it never shows in the process list.
+    assert options["input"] == "the prompt" and "the prompt" not in args
+
+
+@pytest.mark.parametrize(
+    ("stdout", "code"),
+    [
+        ("not json", 1),
+        (json.dumps({"is_error": True, "result": "usage limit reached"}), 1),
+        (json.dumps({"is_error": False, "structured_output": {"wrong": 1}}), 0),
+        (json.dumps({"is_error": False, "result": "plain text"}), 0),
+    ],
+)
+def test_claude_failures_are_reported(monkeypatch, stdout, code):
+    cli(monkeypatch, stdout, code)
+    with pytest.raises(llm.ModelOutputError):
+        claude.ask(Review, "s", "u")
+
+
+def test_claude_prompt_leaves_out_contact_details_and_revises(monkeypatch):
+    sent, reviews = [], iter([[1], []])
+
+    def ask(output, system, user, ids=None):
+        sent.append(system + user)
+        if output is Review:
+            bad = next(reviews)
+            return Review(verdicts=[verdict(n, n not in bad) for n in range(1, 25)])
+        return make_letter()
+
+    monkeypatch.setattr(settings, "letter_writer", "claude")
+    monkeypatch.setattr(claude, "ask", ask)
+    _, problems, _ = letters.write_letter(job(), PROFILE, [])
+    assert problems == [] and len(sent) == 4
+    assert "<previous_draft>" in sent[2] and "Unsupported" in sent[2]
+    for private in (PROFILE.name, PROFILE.email, PROFILE.phone):
+        assert not any(private in text for text in sent)

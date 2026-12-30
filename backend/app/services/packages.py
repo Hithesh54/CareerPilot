@@ -11,7 +11,7 @@ from app.agents.letter import write_letter
 from app.models import Application, Document, Evaluation, Job
 from app.services import documents
 from app.services.profile import Profile
-from app.settings import DATA_DIR
+from app.settings import DATA_DIR, settings
 
 KINDS = {"resume": "resume.pdf", "cover_letter": "cover_letter.pdf", "answers": "answers.json"}
 
@@ -106,7 +106,7 @@ def build(
                 "job": {"title": job.title, "employer": job.employer, "url": job.job_url},
                 "profile_version": profile.version,
                 "evaluation": result,
-                "letter": {"duties": letter.duties, "paragraphs": [
+                "letter": {"writer": settings.letter_writer, "duties": letter.duties, "paragraphs": [
                     {"text": p.text, "evidence_ids": p.evidence_ids} for p in letter.paragraphs]},
                 "letter_problems": letter_problems,
                 "check_by_eye": notes,

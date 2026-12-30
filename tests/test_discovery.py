@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from app.connectors.internship_lists import board_link
 from app.models import DiscoveredJob, Evaluation, Job
 from app.services.config import CompanyConfig, InternshipList, load_search
-from app.workers.discovered import approve
+from app.workers.discovered import add, approve
 from app.workers.scan import scan
 
 RAW = "https://raw.githubusercontent.com/"
@@ -171,6 +171,18 @@ async def test_approval_needs_a_description(sessions):
     with sessions() as s:
         assert s.scalars(select(Job)).one().job_url == "https://acme.test/1"
         assert s.scalar(select(func.count()).select_from(Evaluation)) == 1
+
+
+def test_role_you_found_yourself_becomes_a_job(sessions):
+    role = ("Acme", "GRC Intern", "Seattle, WA", "https://acme.test/9", "Support audits. " * 30)
+    with sessions.begin() as s:
+        job = add(s, SEARCH, *role)
+        assert (job.role_families, job.location_tier) == (["grc"], "preferred")
+        assert s.scalar(select(func.count()).select_from(Evaluation)) == 1
+    with pytest.raises(ValueError, match="already a job"), sessions.begin() as s:
+        add(s, SEARCH, *role)
+    with pytest.raises(ValueError, match="does not match"), sessions.begin() as s:
+        add(s, SEARCH, "Acme", "Chef", "Seattle, WA", "https://acme.test/10", "Cook food. " * 30)
 
 
 def test_board_link_rejects_lookalikes():
