@@ -9,3 +9,6 @@ playwright/.auth/
 browser_profiles/
 .pytest_cache/
 .DS_Store
+.next-build/
+/frontend/out/
+*.tsbuildinfo

@@ -1,0 +1,75 @@
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#f3f4f6, #101216);
+  --surface: light-dark(#ffffff, #191c21);
+  --raised: light-dark(#f7f8fa, #21252b);
+  --ink: light-dark(#15181d, #eef0f3);
+  --muted: light-dark(#5a626e, #a3abb7);
+  --line: light-dark(#dfe2e7, #30353d);
+  --accent: light-dark(#1b64be, #6aabf1);
+  --accent-strong: light-dark(#1b64be, #2370cd);
+  --accent-soft: light-dark(#e6f0fc, #1a2c42);
+  --bar: light-dark(#257de0, #338ced);
+  --good: light-dark(#0b6b1c, #55cf68);
+  --good-soft: light-dark(#e4f4e6, #16301b);
+  --warn: light-dark(#8a5200, #f5bd4a);
+  --warn-soft: light-dark(#fdf1d8, #35290f);
+  --bad: light-dark(#b32425, #f58d8d);
+  --bad-soft: light-dark(#fce8e8, #3b1c1d);
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+}
+
+body {
+  background: var(--ground);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+dialog.drawer {
+  margin: 0 0 0 auto;
+  width: min(100vw, 46rem);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+}
+
+dialog.drawer::backdrop {
+  background: rgb(10 14 20 / 0.45);
+}
+
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.drawer[open] {
+    animation: drawer-in 160ms ease-out;
+  }
+  @keyframes drawer-in {
+    from {
+      transform: translateX(2rem);
+      opacity: 0;
+    }
+  }
+}

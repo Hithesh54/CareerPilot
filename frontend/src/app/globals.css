@@ -1,0 +1,6 @@
+@import "tailwindcss";
+@import "../components/dashboard/theme.css";
+
+@theme inline {
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+}
