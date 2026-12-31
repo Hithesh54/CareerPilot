@@ -4,7 +4,7 @@ import json
 from datetime import date
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.agents.letter import write_letter
@@ -123,11 +123,15 @@ def build(
             path=str((folder / KINDS[kind]).relative_to(root)),
             evidence_ids=ids,
             problems=problems + [f"Check: {n}" for n in extra],
+            created_at=func.now(),
         )
 
     record("resume", resume_problems, list(dict.fromkeys(evidence)))
     record("cover_letter", letter_problems, used, notes)
     record("answers", [], [])
     problems = resume_problems + letter_problems
-    application.status = "queued" if problems else "draft_ready"
+    # Drafting takes about a minute. Keep any decision made in the dashboard meanwhile.
+    session.refresh(application, ["status"], with_for_update=True)
+    if application.status == "queued" and not problems:
+        application.status = "draft_ready"
     return problems
