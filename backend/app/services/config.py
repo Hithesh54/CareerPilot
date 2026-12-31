@@ -35,6 +35,17 @@ class Scoring(Strict):
     target_monthly_pay: int | None = None
 
 
+def recommend(eligibility: str | None, score: float | None, scoring: Scoring) -> str:
+    """The one rule that decides what happens to a scored job."""
+    if eligibility is None or score is None:
+        return "unscored"
+    if eligibility == "ineligible":
+        return "not_eligible"
+    if score < scoring.review_at:
+        return "archive"
+    return "draft" if eligibility == "eligible" and score >= scoring.draft_at else "review"
+
+
 class SearchConfig(Strict):
     target: Target
     internship_terms: list[str]

@@ -4,6 +4,7 @@ Run from backend/:
   uv run python -m app.workers.process             one batch, as the schedule does
   uv run python -m app.workers.process --list      show scores
   uv run python -m app.workers.process --draft 2   draft a package for job 2
+  uv run python -m app.workers.process --wait      one batch, after any other worker ends
 """
 
 import argparse
@@ -20,7 +21,7 @@ from app.agents.evaluate import evaluate
 from app.agents.second_opinion import combine, second_opinion
 from app.models import Application, Document, Evaluation, Job
 from app.services import llm
-from app.services.config import SearchConfig, load_search
+from app.services.config import SearchConfig, load_search, recommend
 from app.services.packages import KINDS, build, set_document
 from app.services.profile import Profile, load_profile
 
@@ -126,7 +127,7 @@ def add_opinions(sessions: sessionmaker[Session], profile: Profile, search: Sear
                 result["eligibility"] = "needs_review"
             row.result, row.eligibility = result, result["eligibility"]
             log.info("job %s second opinion: %s", job.id, row.eligibility)
-            if row.eligibility == "eligible" and row.score >= search.scoring.draft_at:
+            if recommend(row.eligibility, row.score, search.scoring) == "draft":
                 queue_application(session, job.id)
     return len(rows)
 
@@ -144,7 +145,9 @@ def queue_application(session: Session, job_id: int) -> Application:
 
 def draft_queued(sessions: sessionmaker[Session], profile: Profile, only: int | None = None) -> int:
     has_documents = exists().where(
-        Document.application_id == Application.id, Document.profile_version == profile.version
+        Document.application_id == Application.id,
+        Document.profile_version == profile.version,
+        Document.status != "pending",  # pending means someone asked for another try
     )
     query = select(Application.id).where(Application.status == "queued")
     # A blocked or failed package waits for a person instead of looping.
@@ -177,10 +180,13 @@ def process(
     profile: Profile,
     search: SearchConfig,
     draft_job: int | None = None,
+    wait: bool = False,
 ) -> bool:
-    """Run one batch. Returns False if another worker holds the lock."""
+    """Run one batch. Returns False if another worker holds the lock and wait is off."""
     with sessions() as lock_session:
-        if not lock_session.scalar(text("SELECT pg_try_advisory_lock(:k)"), {"k": PROCESS_LOCK}):
+        if wait:
+            lock_session.execute(text("SELECT pg_advisory_lock(:k)"), {"k": PROCESS_LOCK})
+        elif not lock_session.scalar(text("SELECT pg_try_advisory_lock(:k)"), {"k": PROCESS_LOCK}):
             log.info("another worker is processing, skipping")
             return False
         try:
@@ -211,15 +217,7 @@ def show(session: Session, search: SearchConfig) -> None:
         .order_by(Evaluation.score.desc())
     )
     for job, row in rows:
-        limits = search.scoring
-        if row.eligibility == "ineligible":
-            action = "not eligible"
-        elif row.score < limits.review_at:
-            action = "archive"
-        elif row.eligibility == "eligible" and row.score >= limits.draft_at:
-            action = "draft"
-        else:
-            action = "review"
+        action = recommend(row.eligibility, row.score, search.scoring).replace("_", " ")
         print(f"{job.id:>4}  {row.score:>5}  {action:<12}  {job.employer} | {job.title}")
         for check in row.result["checks"]:
             if check["result"] != "met":
@@ -234,6 +232,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="process")
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--draft", type=int, metavar="JOB_ID")
+    parser.add_argument("--wait", action="store_true")
     args = parser.parse_args()
     from app.db import SessionLocal
 
@@ -247,7 +246,7 @@ def main() -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     stay_awake()
     try:
-        process(SessionLocal, load_profile(), search, args.draft)
+        process(SessionLocal, load_profile(), search, args.draft, args.wait)
     except ValueError as exc:
         sys.exit(str(exc))
 
