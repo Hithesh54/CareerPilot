@@ -76,15 +76,18 @@ def main() -> None:
     }
     patterns["local address"] = re.compile(r"/Volumes/|/Users/\w|:8000\b|:11434\b|postgres(ql)?://")
     patterns["personal email in a commit"] = re.compile("^PUBLIC-EMAIL$")
+    # The demo's own check holds search patterns that look like local addresses.
+    checker = DEMO / "scripts/check-export.mjs"
+    rules = re.findall(r'^  "[a-z ]+": (/.+/i?),$', checker.read_text(), re.M) if checker.exists() else []
     problems, count = [], 0
     for name, text in texts():
         count += 1
         if not name.startswith("Git ") and not EXPECTED.match(name):
             problems.append(f"{name}: unexpected file")
         text = text.replace(PORTFOLIO, "")
+        for rule in rules:
+            text = text.replace(rule, "")
         for kind, pattern in patterns.items():
-            if kind == "local address" and name == "scripts/check-export.mjs":
-                continue  # it holds the same search patterns
             if hit := pattern.search(text):
                 problems.append(f"{name}, line {text.count(chr(10), 0, hit.start()) + 1}: {kind}")
     print("\n".join(problems) or f"Checked {count} places. No private values found.")
